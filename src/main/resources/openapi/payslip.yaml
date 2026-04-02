@@ -1,0 +1,250 @@
+openapi: 3.0.3
+info:
+  title: KH MediTrack Payslip Service
+  version: 1.0.0
+servers:
+  - url: http://localhost:8090
+
+tags:
+  - name: PayrollRuns
+  - name: Payslips
+
+paths:
+  /api/payroll-runs:
+    post:
+      tags: [PayrollRuns]
+      summary: Create payroll run for a period (YYYY-MM)
+      operationId: createPayrollRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayrollRunCreateRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollRunResponse' }
+
+    get:
+      tags: [PayrollRuns]
+      summary: List payroll runs
+      operationId: listPayrollRuns
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollRunListResponse' }
+
+  /api/payroll-runs/{id}/upload-csv:
+    post:
+      tags: [PayrollRuns]
+      summary: Upload payroll CSV for a run (multipart)
+      operationId: uploadPayrollCsv
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadResultResponse' }
+
+  /api/payroll-runs/{id}/publish:
+    post:
+      tags: [PayrollRuns]
+      summary: Publish payroll run (employees can download payslips)
+      operationId: publishPayrollRun
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollRunResponse' }
+
+  /api/payslips:
+    get:
+      tags: [Payslips]
+      summary: List payslips for employee
+      operationId: listPayslips
+      parameters:
+        - in: query
+          name: employeeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayslipListResponse' }
+
+  /api/payslips/{period}:
+    get:
+      tags: [Payslips]
+      summary: Get payslip summary for employee+period
+      operationId: getPayslipSummary
+      parameters:
+        - in: path
+          name: period
+          required: true
+          schema: { type: string, example: "2026-01" }
+        - in: query
+          name: employeeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayslipSummaryResponse' }
+
+  /api/payslips/{period}/generate:
+    post:
+      tags: [Payslips]
+      summary: Generate payslip PDF (stores in GridFS)
+      operationId: generatePayslipPdf
+      parameters:
+        - in: path
+          name: period
+          required: true
+          schema: { type: string }
+        - in: query
+          name: employeeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayslipDocumentResponse' }
+
+  /api/payslips/{period}/download:
+    get:
+      tags: [Payslips]
+      summary: Download payslip PDF from GridFS
+      operationId: downloadPayslipPdf
+      parameters:
+        - in: path
+          name: period
+          required: true
+          schema: { type: string }
+        - in: query
+          name: employeeId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+
+components:
+  schemas:
+    PayrollRunStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED]
+
+    PayrollRunCreateRequest:
+      type: object
+      required: [period]
+      properties:
+        period:
+          type: string
+          description: YYYY-MM
+
+    PayrollRunResponse:
+      type: object
+      properties:
+        id: { type: string }
+        period: { type: string }
+        status: { $ref: '#/components/schemas/PayrollRunStatus' }
+        uploadedAt: { type: string, format: date-time }
+        publishedAt: { type: string, format: date-time }
+
+    PayrollRunListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PayrollRunResponse' }
+
+    UploadResultResponse:
+      type: object
+      properties:
+        payrollRunId: { type: string }
+        period: { type: string }
+        rowsProcessed: { type: integer, format: int64 }
+        employeesAffected: { type: integer, format: int64 }
+
+    LineItem:
+      type: object
+      required: [componentType, componentCode, amount]
+      properties:
+        componentType: { type: string, enum: [EARNING, DEDUCTION] }
+        componentCode: { type: string }
+        componentName: { type: string }
+        amount: { type: number, format: double }
+
+    PayslipSummaryResponse:
+      type: object
+      properties:
+        employeeId: { type: string }
+        period: { type: string }
+        earnings:
+          type: array
+          items: { $ref: '#/components/schemas/LineItem' }
+        deductions:
+          type: array
+          items: { $ref: '#/components/schemas/LineItem' }
+        grossEarnings: { type: number, format: double }
+        totalDeductions: { type: number, format: double }
+        netPay: { type: number, format: double }
+
+    PayslipListItem:
+      type: object
+      properties:
+        period: { type: string }
+        netPay: { type: number, format: double }
+        pdfAvailable: { type: boolean }
+
+    PayslipListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PayslipListItem' }
+
+    PayslipDocumentResponse:
+      type: object
+      properties:
+        employeeId: { type: string }
+        period: { type: string }
+        fileId: { type: string }
+        generatedAt: { type: string, format: date-time }
